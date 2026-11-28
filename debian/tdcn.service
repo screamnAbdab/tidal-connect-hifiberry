@@ -3,9 +3,17 @@ Description=Tidal Connect device (tdcn, user service)
 # A user service runs in the per-user systemd manager (unprivileged, not
 # root), which cannot order against system units such as audiocontrol -
 # hence no After=/Wants= on system targets here.
+#
+# tdcn's built-in mDNS responder advertises an incomplete TXT record that
+# crashes the Android Tidal app (pulpier/tidal-connect-hifiberry#6).
+# block-mdns.so (LD_PRELOAD, below) stops tdcn from binding UDP 5353, and
+# tdcn-mdns.service publishes a complete record through avahi for as long as
+# tdcn runs. Drop both once tdcn's own advertisement is fixed.
+Wants=tdcn-mdns.service
 
 [Service]
 Type=simple
+Environment=LD_PRELOAD=/usr/lib/hifiberry-tidal-connect/block-mdns.so
 ExecStart=/usr/bin/tdcn --config /etc/tdcn/config.toml
 Restart=on-failure
 RestartSec=5

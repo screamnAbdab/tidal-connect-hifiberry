@@ -2,12 +2,26 @@
 
 # This package is glue around two pre-built binaries (vendor/bin/): tdcn
 # (handles the Tidal Connect protocol) and tdcn-ssl (handles SSL
-# certificate setup for this device). Neither is compiled here.
+# certificate setup for this device). Neither is compiled here. The only
+# compiled code is src/block-mdns.c, the LD_PRELOAD shim that works around
+# tdcn's broken mDNS advertisement (see docs/mdns-crash-investigation.md).
 
 PACKAGE = hifiberry-tidal-connect
+LIBDIR = usr/lib/$(PACKAGE)
+
+include /usr/share/dpkg/buildflags.mk
 
 %:
 	dh $@
+
+override_dh_auto_build:
+	dh_auto_build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared $(LDFLAGS) \
+		-o block-mdns.so src/block-mdns.c
+
+override_dh_auto_clean:
+	dh_auto_clean
+	rm -f block-mdns.so
 
 override_dh_auto_install:
 	dh_auto_install
@@ -21,6 +35,12 @@ override_dh_auto_install:
 		debian/$(PACKAGE)/etc/tdcn/config.toml
 	install -D -m 0644 debian/tdcn.service \
 		debian/$(PACKAGE)/usr/lib/systemd/user/tdcn.service
+	# mDNS workaround: preload shim for tdcn, plus the avahi publisher and
+	# its user unit (pulled in by tdcn.service, never enabled on its own).
+	install -D -m 0644 block-mdns.so debian/$(PACKAGE)/$(LIBDIR)/block-mdns.so
+	install -D -m 0755 debian/tdcn-advertise debian/$(PACKAGE)/$(LIBDIR)/tdcn-advertise
+	install -D -m 0644 debian/tdcn-mdns.service \
+		debian/$(PACKAGE)/usr/lib/systemd/user/tdcn-mdns.service
 	# The vendored proprietary binary/certificate: input to tdcn-ssl,
 	# decompressed to the plain-file paths it expects.
 	install -d debian/$(PACKAGE)/usr/share/hifiberry-tidal-connect/vendor
