@@ -1,7 +1,8 @@
 # Investigation: Android Tidal app crashes on tdcn's mDNS advertisement
 
-Status: root cause known, interim workaround verified on hardware, permanent fix
-not yet implemented. Upstream report: [pulpier/tidal-connect-hifiberry#6][issue6].
+Status: root cause known. **Interim workaround implemented in 2.0.8** (§4 option 3,
+see "Implemented in 2.0.8"). Permanent fix (upstream tdcn) still outstanding. Upstream report:
+[pulpier/tidal-connect-hifiberry#6][issue6].
 
 Investigated 2026-10-31 – 2026-11-01 on a Raspberry Pi 5 running HiFiBerry OS NG
 (Debian 13 trixie, kernel `6.18.50+rpt-rpi-2712`, 16K pages) with
@@ -211,33 +212,49 @@ avahi-publish-service "<model>-<id>" _tidalconnect._tcp <port> \
 Python 3 (`tomllib`, stdlib since 3.11) is the easiest way to parse the TOML.
 New package deps would be `avahi-utils` and `python3`.
 
-### Planned fork changes (not yet written)
+### Implemented in 2.0.8
 
-- `src/block-mdns.c` → built in `debian/rules` → `/usr/lib/hifiberry-tidal-connect/block-mdns.so`
-  (package becomes partly compiled. The release workflow already builds on a native
-  arm64 runner).
-- `debian/tdcn.service`: `Environment=LD_PRELOAD=/usr/lib/hifiberry-tidal-connect/block-mdns.so`
-- New `debian/tdcn-mdns.service` (user unit, `BindsTo=`/`After=`/`WantedBy=tdcn.service`)
-  plus a helper script, e.g. `/usr/lib/hifiberry-tidal-connect/tdcn-advertise`
-- `debian/control`: add `avahi-utils`, `python3` to Depends; `debian/postinst`/`prerm`
-  handling for the new user unit, mirroring what's done for `tdcn.service`
-- `debian/changelog`: 2.0.6 entry explaining it's interim until tdcn fixes discovery
-- README and config comments updated
-- Remove everything once upstream ships a fixed tdcn
+Differences from the original plan are marked *(changed)*.
+
+- `src/block-mdns.c` is built in `debian/rules` (with dpkg buildflags) and installed as
+  `/usr/lib/hifiberry-tidal-connect/block-mdns.so`. *(changed)* It refuses only **UDP**
+  binds to port 5353 (checked with `getsockopt(SO_TYPE)`) and validates the sockaddr
+  length. `-ldl` was dropped; glibc ≥ 2.34 has `dlsym` in libc.
+- `debian/tdcn.service`: `Environment=LD_PRELOAD=…/block-mdns.so`, plus
+  `Wants=tdcn-mdns.service`.
+- `debian/tdcn-mdns.service`: *(changed)* `BindsTo=`/`After=tdcn.service`, **no
+  `[Install]`**. tdcn pulls it in through `Wants=`, so it never needs enabling per user,
+  and the Web UI's player toggle controls both. `Restart=always`, because
+  `avahi-publish-service` exits when avahi-daemon restarts.
+- `debian/tdcn-advertise` → `/usr/lib/hifiberry-tidal-connect/tdcn-advertise` (Python 3
+  `tomllib`). Resolves model/id/friendly_name/port as tdcn does. *(changed)* A config it
+  can't parse falls back to the defaults instead of advertising nothing. It `exec`s
+  `avahi-publish-service` directly (no shell), so names with spaces survive. `--print`
+  shows the command without running it. A configured `id` is used verbatim, as tdcn does.
+- `debian/control`: Depends `avahi-daemon, avahi-utils, python3 (>= 3.11)`.
+- *(added)* `postinst`/`prerm`/`postrm`: fall back to the logged-in regular user's
+  systemd manager when `/etc/hifiberry.user` is empty (Raspberry Pi OS + HiFiBerry
+  packages). Before this they silently did nothing there. `postinst` *restarts* an enabled
+  tdcn so an upgrade can't leave the pre-shim process running.
+- Version **2.0.8** (2.0.6/2.0.7 were used for other fork fixes). README updated.
+
+Pre-merge checks on hifimbr (2026-11-28, tdcn 2.0.7 binary):
+- Shim unit test: UDP v4/v6 5353 refused, TCP 5353 and other ports unaffected.
+- Shim in the real tdcn through a user drop-in: library mapped, no 5353 socket,
+  2019 and 8090 listening, no restarts. **Gotcha:** `tdcn.service` has `PrivateTmp=yes`,
+  so a test shim under `/tmp` is silently not loaded.
+- `tdcn-advertise --print` gives `ZenStream-60f81ed8eb3211f1b66e2ccf67478fea`, port 2019,
+  `fn=hifimbr`, with `id` equal to what tdcn itself advertises.
 
 ## 5. Current state of the test device (hifimbr)
 
-Interim manual workaround, applied 2026-10-31 and confirmed working with the
-Android app:
-
-- `/etc/avahi/services/tidalconnect.service` publishes
-  `ZenStream-f765624cd55f11f1b3d12ccf67478fea`, port 2019,
-  TXT `ve=1 fn=hifimbr id=f765624cd55f11f1b3d12ccf67478fea ca=1 mn=ZenStream`
-- nft table `inet tdcnblock` drops UDP dport 5353 from uid 1000. **Not persistent.**
-- Scripts: `~/tidal-connect-workaround/tidal-fix.sh` and `tidal-undo.sh` on the Pi
-  (run with sudo in a real terminal)
-
-When the packaged fix is installed, run `tidal-undo.sh` first.
+Reinstalled 2026-11-28 (Raspberry Pi OS Lite trixie + `hbos-minimal`, kernel
+`6.18.60+rpt-rpi-2712`). The 2026-10-31 manual workaround (static
+`/etc/avahi/services/tidalconnect.service`, nft table `inet tdcnblock`,
+`~/tidal-connect-workaround/`) **no longer exists** on the device, and `/etc/uuid` (and so
+`id`) changed to `60f81ed8eb3211f1b66e2ccf67478fea`. Re-verified on the fresh install that
+tdcn 2.0.7 still advertises only `id` and `fn`, under a random `ZenStream-<hex>`. The other
+Tidal Connect devices on the LAN (Samsung HW-LS60D, hifistreamer) send all five keys.
 
 ## 6. Comparison: TonyTromp/tidal-connect-docker
 
@@ -261,9 +278,9 @@ an `IfiAudio_ZenStream.expired`. Not worth switching.
    upstream report sharper.
 2. **Comment on #6** confirming the bug on a Pi 5, with the concrete fix (§4, option 1)
    and the evidence table (§2), and ask whether the tdcn source will be published.
-3. **Implement option 3 in this fork** (on a branch), build the arm64 `.deb`, install
-   on hifimbr, verify with the Android app, verify a reboot, and verify that turning
-   the player off in the Web UI removes the advert.
+3. ~~Implement option 3 in this fork~~ (done, 2.0.8). Remaining: install on hifimbr,
+   verify with the Android app, verify a reboot, and verify that turning the player off
+   in the Web UI removes the advert.
 4. Consider: `ca=0` vs `ca=1`. Both stop the crash. 0 is honest (no MQA).
 5. Security note: tdcn is an unpublished closed binary holding Tidal OAuth tokens.
 

@@ -1,3 +1,36 @@
+hifiberry-tidal-connect (2.0.8) stable; urgency=medium
+
+  * Work around the Android Tidal app crashing as soon as its device picker
+    opens (pulpier/tidal-connect-hifiberry#6). tdcn's built-in mDNS
+    responder advertises _tidalconnect._tcp with only fn and id in the TXT
+    record, under a random ZenStream-<hex> instance name; the Android app
+    dereferences ve/mn/ca without a null check and dies with a
+    NullPointerException in TcListAvailableDevicesUseCase. tdcn is a closed
+    binary with no switch for its responder, so the package now silences it
+    and advertises through avahi instead: block-mdns.so, preloaded into
+    tdcn.service, makes tdcn's UDP binds to port 5353 fail (nothing else is
+    touched), and the new tdcn-mdns.service user unit publishes
+    "<model>-<id>" with ve=1 fn id ca=0 mn, the shape real Tidal Connect
+    devices use. It is pulled in by tdcn.service and BindsTo= it, so the
+    device is advertised exactly while the player is on. tdcn-advertise
+    resolves model, id, friendly_name and port the way tdcn does, from
+    [device] in /etc/tdcn/config.toml and then tdcn's defaults, falling back
+    to the defaults if the file can't be parsed. ca=0 because tdcn has no
+    MQA. New dependencies: avahi-daemon, avahi-utils, python3. This is
+    interim: drop it once tdcn's own advertisement carries the full record.
+    See docs/mdns-crash-investigation.md.
+  * Find the audio user when /etc/hifiberry.user is empty, as it is on
+    Raspberry Pi OS with the HiFiBerry OS packages. postinst, prerm and
+    postrm resolved the user only from that file, so there they silently did
+    nothing: tdcn wasn't started after install or stopped before an upgrade,
+    and units weren't reloaded after removal. They now fall back to the
+    first logged-in regular user with a running systemd --user manager.
+    postinst also restarts an enabled player rather than just starting it,
+    so an upgrade from a version whose prerm missed the user can't leave the
+    old tdcn (without the preload) running.
+
+ -- screamnAbdab <screamnAbdab@users.noreply.github.com>  Sat, 28 Nov 2026 09:42:59 -0500
+
 hifiberry-tidal-connect (2.0.7) stable; urgency=medium
 
   * Maintained in the screamnAbdab fork: the Web UI's player card, the

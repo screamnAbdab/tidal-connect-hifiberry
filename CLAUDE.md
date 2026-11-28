@@ -4,12 +4,18 @@ Fork of [pulpier/tidal-connect-hifiberry](https://github.com/pulpier/tidal-conne
 (upstream remote). It packages Tidal Connect for **HiFiBerry OS NG** (Debian 13 trixie,
 arm64) as the `hifiberry-tidal-connect` `.deb`.
 
-## Current work
+## Current state
 
-Fixing the Android Tidal app crash caused by tdcn's incomplete mDNS advertisement
-(upstream issue [#6](https://github.com/pulpier/tidal-connect-hifiberry/issues/6)).
-**Read `docs/mdns-crash-investigation.md` first.** It has the root cause, the
-evidence, the options considered, and the planned changes.
+- **2.0.8** ships the interim workaround for the Android Tidal app crash caused by
+  tdcn's incomplete mDNS advertisement (upstream issue
+  [#6](https://github.com/pulpier/tidal-connect-hifiberry/issues/6)):
+  `src/block-mdns.c` (LD_PRELOAD shim) + `debian/tdcn-advertise` +
+  `debian/tdcn-mdns.service`. **Read `docs/mdns-crash-investigation.md` first** for
+  root cause, evidence and options. Remove the workaround once upstream fixes tdcn.
+- README's "Fixes in this fork" table lists every fork-only change. Keep it current.
+- Known HiFiBerry configurator bug (not ours): once installed, the Web UI never offers
+  updates for GitHub-sourced extensions (apt entry from dpkg status wins the catalog
+  merge). Updates are installed from the release `.deb` with apt.
 
 ## What's in this repo (and what isn't)
 
@@ -22,10 +28,12 @@ evidence, the options considered, and the planned changes.
 - `vendor/tidal_connect_application.gz`, `vendor/certificate.dat.gz`: iFi's
   proprietary binary + ZenStream cert bundle, consumed only by tdcn-ssl. Must
   **not** be stripped (see `override_dh_strip` in `debian/rules`).
-- `debian/`: all the actual packaging. `debian/rules` just gunzips and installs.
+- `src/block-mdns.c`: the only compiled code (mDNS workaround shim), built by `debian/rules`.
+- `debian/`: all the actual packaging. `debian/rules` gunzips the vendored binaries, builds the shim, and installs.
   `debian/tdcn-config.toml` → `/etc/tdcn/config.toml` (conffile, documents every
   key tdcn accepts). `debian/tdcn.service` → systemd **user** unit
-  (`systemctl --user`).
+  (`systemctl --user`). `debian/tdcn-mdns.service` + `debian/tdcn-advertise` publish the
+  mDNS record via avahi.
 - `.github/workflows/release.yml`: builds the `.deb` on a native arm64 runner
   when a tag is pushed. The tag must equal the `debian/changelog` version.
 
@@ -46,7 +54,7 @@ evidence, the options considered, and the planned changes.
 
 ```bash
 # on arm64 (Debian trixie), from repo root
-sudo apt install build-essential debhelper devscripts
+sudo apt install build-essential debhelper devscripts libasound2t64
 dpkg-buildpackage -us -uc -b
 sudo apt install ../hifiberry-tidal-connect_<ver>_arm64.deb
 ```
@@ -54,11 +62,14 @@ sudo apt install ../hifiberry-tidal-connect_<ver>_arm64.deb
 Test device: Raspberry Pi 5, hostname `hifimbr`, HiFiBerry OS NG. Useful checks:
 
 ```bash
-systemctl --user status tdcn
+systemctl --user status tdcn tdcn-mdns
 journalctl _SYSTEMD_USER_UNIT=tdcn.service -f        # as root
 avahi-browse -rpt _tidalconnect._tcp                  # what's advertised
 ss -ulpn | grep 5353                                  # who holds mDNS sockets
 ```
+
+`tdcn.service` has `PrivateTmp=yes`, so an `LD_PRELOAD` path under `/tmp` is silently
+ignored when testing with a drop-in. Put test builds under `$HOME` or `/usr/lib`.
 
 Final verification needs the **Android** Tidal app's device picker. The macOS app
 doesn't crash either way, so it's not a valid test.
