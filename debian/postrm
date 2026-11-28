@@ -1,6 +1,31 @@
 #!/bin/sh
 set -e
 
+# The audio user: /etc/hifiberry.user if it names one, else the first
+# logged-in regular user (uid >= 1000) with a running systemd --user manager.
+# The fallback matters on Raspberry Pi OS + HiFiBerry packages, where
+# /etc/hifiberry.user exists but is empty: without it these scripts silently
+# did nothing, so tdcn was neither started after install nor stopped/restarted
+# on upgrade.
+hb_uid() {
+    HB_USER=""
+    if [ -f /etc/hifiberry.user ]; then
+        HB_USER=$(grep -vE '^[[:space:]]*#|^[[:space:]]*$' /etc/hifiberry.user | head -1 | tr -d '[:space:]')
+    fi
+    if [ -n "$HB_USER" ] && getent passwd "$HB_USER" >/dev/null 2>&1; then
+        id -u "$HB_USER" 2>/dev/null
+        return
+    fi
+    for d in /run/user/*; do
+        u=${d##*/}
+        case "$u" in ''|*[!0-9]*) continue ;; esac
+        if [ "$u" -ge 1000 ] && [ "$u" -lt 60000 ] && [ -S "$d/systemd/private" ]; then
+            echo "$u"
+            return
+        fi
+    done
+}
+
 # The debhelper snippet below (from dh_installsystemduser) only drops the
 # enable-state symlinks, and only on purge. It does not touch a running user
 # manager, so after the unit file has been removed the audio user's manager
@@ -13,17 +38,11 @@ set -e
 case "$1" in
     remove|purge)
         if [ -d /run/systemd/system ]; then
-            HB_USER=""
-            if [ -f /etc/hifiberry.user ]; then
-                HB_USER=$(grep -vE '^[[:space:]]*#|^[[:space:]]*$' /etc/hifiberry.user | head -1 | tr -d '[:space:]')
-            fi
-            if [ -n "$HB_USER" ] && getent passwd "$HB_USER" >/dev/null 2>&1; then
-                HB_UID=$(id -u "$HB_USER" 2>/dev/null)
-                if [ -n "$HB_UID" ] && [ -d "/run/user/$HB_UID" ]; then
-                    systemd-run --uid "$HB_UID" --setenv XDG_RUNTIME_DIR="/run/user/$HB_UID" \
-                        --pipe --wait --quiet --collect \
-                        systemctl --user daemon-reload >/dev/null 2>&1 || true
-                fi
+            HB_UID=$(hb_uid) || HB_UID=""
+            if [ -n "$HB_UID" ] && [ -d "/run/user/$HB_UID" ]; then
+                systemd-run --uid "$HB_UID" --setenv XDG_RUNTIME_DIR="/run/user/$HB_UID" \
+                    --pipe --wait --quiet --collect \
+                    systemctl --user daemon-reload >/dev/null 2>&1 || true
             fi
         fi
         ;;

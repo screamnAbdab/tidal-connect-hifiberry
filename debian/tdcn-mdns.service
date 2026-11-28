@@ -1,0 +1,20 @@
+[Unit]
+Description=Tidal Connect mDNS advertisement for tdcn (via avahi)
+Documentation=file:///usr/share/doc/hifiberry-tidal-connect/README.md
+# Publishes the complete _tidalconnect._tcp record that tdcn's own responder
+# gets wrong (see block-mdns.so in tdcn.service). Pulled in by tdcn.service's
+# Wants=, and BindsTo= takes it down whenever tdcn stops, so the device is
+# advertised exactly while the player is running. Switching the player off in
+# the Web UI therefore removes it from the Tidal app too. There is no
+# [Install] section: this unit is never enabled on its own.
+BindsTo=tdcn.service
+After=tdcn.service
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/hifiberry-tidal-connect/tdcn-advertise
+# avahi-publish-service exits when avahi-daemon restarts, so keep it running.
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes

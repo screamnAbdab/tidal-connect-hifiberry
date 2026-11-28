@@ -12,7 +12,10 @@ Homepage: https://github.com/screamnAbdab/tidal-connect-hifiberry
 
 Package: hifiberry-tidal-connect
 Architecture: arm64
-Depends: ${shlibs:Depends}, ${misc:Depends}
+# avahi-utils + python3: tdcn-advertise publishes the complete mDNS record
+# with avahi-publish-service (workaround for tdcn's incomplete advert);
+# avahi-daemon does the actual publishing.
+Depends: ${shlibs:Depends}, ${misc:Depends}, avahi-daemon, avahi-utils, python3 (>= 3.11)
 Recommends: hifiberry-audiocontrol (>= 0.6.18)
 Description: Tidal Connect endpoint for HiFiBerry
  Turn a HiFiBerry into a Tidal Connect receiver: stream from the Tidal app on
