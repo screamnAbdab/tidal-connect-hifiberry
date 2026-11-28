@@ -1,6 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: tidal-connect-hifiberry
-Source: https://github.com/pulpier/tidal-connect-hifiberry
+Source: https://github.com/screamnAbdab/tidal-connect-hifiberry
+Comment: Fork of https://github.com/pulpier/tidal-connect-hifiberry by Pulpier.
 
 Files: *
 Copyright: 2024 Pulpier and contributors
