@@ -1,3 +1,12 @@
+hifiberry-tidal-connect (2.0.7) stable; urgency=medium
+
+  * Maintained in the screamnAbdab fork: the Web UI's player card, the
+    package Maintainer and Homepage now point at
+    github.com/screamnAbdab/tidal-connect-hifiberry. Original work by
+    Pulpier stays credited in debian/copyright.
+
+ -- screamnAbdab <screamnAbdab@users.noreply.github.com>  Sat, 28 Nov 2026 09:21:56 -0500
+
 hifiberry-tidal-connect (2.0.6) stable; urgency=medium
 
   * Attach an extension.json catalog card to every GitHub release. The
