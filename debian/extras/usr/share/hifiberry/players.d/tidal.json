@@ -4,6 +4,6 @@
     "systemd_service": "tdcn",
     "icon": "tidal",
     "allow_change": true,
-    "maintainer_name": "Pulpier",
-    "maintainer_url": "https://github.com/pulpier/tidal-connect-hifiberry"
+    "maintainer_name": "screamnAbdab",
+    "maintainer_url": "https://github.com/screamnAbdab/tidal-connect-hifiberry"
 }

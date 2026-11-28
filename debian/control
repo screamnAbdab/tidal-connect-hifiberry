@@ -1,14 +1,14 @@
 Source: hifiberry-tidal-connect
 Section: hifiberry-extensions
 Priority: optional
-Maintainer: Pulpier <138523980+pulpier@users.noreply.github.com>
+Maintainer: screamnAbdab <screamnAbdab@users.noreply.github.com>
 # libasound2t64 is needed at build time only so dh_shlibdeps can resolve
 # libasound.so.2 for /usr/bin/tdcn. Trixie renamed the runtime library in the
 # 64-bit time_t transition; the alternative keeps bookworm buildable.
 Build-Depends: debhelper-compat (= 13),
                libasound2t64 | libasound2
 Standards-Version: 4.6.2
-Homepage: https://github.com/pulpier/tidal-connect-hifiberry
+Homepage: https://github.com/screamnAbdab/tidal-connect-hifiberry
 
 Package: hifiberry-tidal-connect
 Architecture: arm64
