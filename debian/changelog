@@ -1,3 +1,13 @@
+hifiberry-tidal-connect (2.0.6) stable; urgency=medium
+
+  * Attach an extension.json catalog card to every GitHub release. The
+    HiFiBerry configurator skips a GitHub source whose latest release lacks
+    one, so since 2.0.4 the extension silently vanished from the Web UI's
+    extension list. The card is generated from the built .deb (name, version,
+    category, reboot hint, sha256), so it cannot drift from the package.
+
+ -- screamnAbdab <screamnAbdab@users.noreply.github.com>  Sat, 28 Nov 2026 09:08:17 -0500
+
 hifiberry-tidal-connect (2.0.5) stable; urgency=medium
 
   * Build the package on tag and attach it to the GitHub release. Pushing a

@@ -44,6 +44,37 @@ jobs:
           mv ../*.deb ../*.buildinfo ../*.changes dist/
           ls -l dist
 
+      # The HiFiBerry configurator only lists a GitHub source whose *latest*
+      # release carries an extension.json catalog card next to the .deb; without
+      # it the source is silently skipped and the extension never shows up in
+      # the Web UI. Generate the card from the built package so the name,
+      # version, category and sha256 can never drift from what is shipped.
+      - name: Generate extension.json
+        env:
+          ICON_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/icons/tidal.svg
+        run: |
+          deb=$(ls dist/*.deb)
+          python3 - "$deb" > dist/extension.json <<'EOF'
+          import hashlib, json, os, subprocess, sys
+          deb = sys.argv[1]
+          def field(name):
+              return subprocess.run(["dpkg-deb", "-f", deb, name],
+                                    capture_output=True, text=True).stdout.strip()
+          desc = field("Description").splitlines()
+          print(json.dumps({
+              "package": field("Package"),
+              "name": field("Extension-Name") or field("Package"),
+              "category": field("Extension-Category") or "player",
+              "version": field("Version"),
+              "needs_reboot": field("Extension-Needs-Reboot") or "maybe",
+              "icon": os.environ["ICON_URL"],
+              "description": desc[0] if desc else "",
+              "deb": os.path.basename(deb),
+              "sha256": hashlib.sha256(open(deb, "rb").read()).hexdigest(),
+          }, indent=2))
+          EOF
+          cat dist/extension.json
+
       - uses: actions/upload-artifact@v4
         with:
           name: deb
@@ -57,4 +88,4 @@ jobs:
           if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
           fi
-          gh release upload "$GITHUB_REF_NAME" dist/*.deb --clobber
+          gh release upload "$GITHUB_REF_NAME" dist/*.deb dist/extension.json --clobber
