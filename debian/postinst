@@ -1,6 +1,32 @@
 #!/bin/sh
 set -e
 
+# The audio user: /etc/hifiberry.user if it names one, else the first
+# logged-in regular user (uid >= 1000) with a running systemd --user manager.
+# The fallback matters on Raspberry Pi OS + HiFiBerry packages, where
+# /etc/hifiberry.user exists but is empty: without it these scripts silently
+# did nothing, so tdcn was neither started after install nor stopped/restarted
+# on upgrade.
+hb_uid() {
+    HB_USER=""
+    if [ -f /etc/hifiberry.user ]; then
+        HB_USER=$(grep -vE '^[[:space:]]*#|^[[:space:]]*$' /etc/hifiberry.user | head -1 | tr -d '[:space:]')
+    fi
+    if [ -n "$HB_USER" ] && getent passwd "$HB_USER" >/dev/null 2>&1; then
+        id -u "$HB_USER" 2>/dev/null
+        return
+    fi
+    for d in /run/user/*; do
+        u=${d##*/}
+        case "$u" in ''|*[!0-9]*) continue ;; esac
+        if [ "$u" -ge 1000 ] && [ "$u" -lt 60000 ] && [ -S "$d/systemd/private" ]; then
+            echo "$u"
+            return
+        fi
+    done
+}
+
+
 # Nothing to provision: tdcn recovers this device's key/certificate itself
 # at every startup, and defaults its friendly_name to the hostname on its
 # own when /etc/tdcn/config.toml doesn't set one.
@@ -28,25 +54,23 @@ case "$1" in
         # without this an upgrade leaves the player stopped, with the Web UI
         # showing it inactive and no indication why.
         #
-        # Only start it if it is enabled: a user who switched the player off
-        # must not have it switched back on by an upgrade. Reached the same
-        # way as in prerm -- the audio user's own manager via systemd-run --
-        # and best effort throughout.
+        # Only (re)start it if it is enabled: a user who switched the player off
+        # must not have it switched back on by an upgrade. restart, not start:
+        # an older prerm could miss the user (empty /etc/hifiberry.user) and
+        # leave the previous tdcn running, and a plain start would keep that
+        # stale process -- without the block-mdns.so preload -- alive.
+        # Starting tdcn also pulls in tdcn-mdns.service (Wants=). Reached the same
+        # way as in prerm (hb_uid) -- the audio user's own manager via
+        # systemd-run -- and best effort throughout.
         if [ -d /run/systemd/system ]; then
-            HB_USER=""
-            if [ -f /etc/hifiberry.user ]; then
-                HB_USER=$(grep -vE '^[[:space:]]*#|^[[:space:]]*$' /etc/hifiberry.user | head -1 | tr -d '[:space:]')
-            fi
-            if [ -n "$HB_USER" ] && getent passwd "$HB_USER" >/dev/null 2>&1; then
-                HB_UID=$(id -u "$HB_USER" 2>/dev/null)
-                if [ -n "$HB_UID" ] && [ -d "/run/user/$HB_UID" ]; then
-                    systemd-run --uid "$HB_UID" --setenv XDG_RUNTIME_DIR="/run/user/$HB_UID" \
-                        --pipe --wait --quiet --collect \
-                        sh -c 'systemctl --user daemon-reload >/dev/null 2>&1; \
-                               if systemctl --user is-enabled tdcn.service >/dev/null 2>&1; then \
-                                   systemctl --user start tdcn.service >/dev/null 2>&1; \
-                               fi' >/dev/null 2>&1 || true
-                fi
+            HB_UID=$(hb_uid) || HB_UID=""
+            if [ -n "$HB_UID" ] && [ -d "/run/user/$HB_UID" ]; then
+                systemd-run --uid "$HB_UID" --setenv XDG_RUNTIME_DIR="/run/user/$HB_UID" \
+                    --pipe --wait --quiet --collect \
+                    sh -c 'systemctl --user daemon-reload >/dev/null 2>&1; \
+                           if systemctl --user is-enabled tdcn.service >/dev/null 2>&1; then \
+                               systemctl --user restart tdcn.service >/dev/null 2>&1; \
+                           fi' >/dev/null 2>&1 || true
             fi
         fi
         ;;
