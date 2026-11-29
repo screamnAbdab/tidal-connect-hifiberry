@@ -1,10 +1,14 @@
 #!/usr/bin/make -f
 
-# This package is glue around two pre-built binaries (vendor/bin/): tdcn
-# (handles the Tidal Connect protocol) and tdcn-ssl (handles SSL
-# certificate setup for this device). Neither is compiled here. The only
-# compiled code is src/block-mdns.c, the LD_PRELOAD shim that works around
-# tdcn's broken mDNS advertisement (see docs/mdns-crash-investigation.md).
+# This package turns a HiFiBerry into a Tidal Connect receiver using the open
+# player (tcplayer, vendored under player/). It keeps two vendored pieces from
+# the original tdcn package that have no public source: tdcn-ssl (recovers this
+# device's TLS key/certificate at startup) and the proprietary blob + cert bundle
+# it reads. The tdcn *daemon* is no longer shipped - the player replaces it.
+#
+# The only compiled code is src/tdcn-ssl-guard.c, a tiny wrapper that satisfies
+# tdcn-ssl's "my parent must be named tdcn" guard. It is installed as the libdir
+# file `tdcn` (basename matters, path does not) and run by fetch-tls-pem.
 
 PACKAGE = hifiberry-tidal-connect
 LIBDIR = usr/lib/$(PACKAGE)
@@ -16,31 +20,32 @@ include /usr/share/dpkg/buildflags.mk
 
 override_dh_auto_build:
 	dh_auto_build
-	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared $(LDFLAGS) \
-		-o block-mdns.so src/block-mdns.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -O2 \
+		-o tdcn-ssl-guard src/tdcn-ssl-guard.c
 
 override_dh_auto_clean:
 	dh_auto_clean
-	rm -f block-mdns.so
+	rm -f tdcn-ssl-guard
 
 override_dh_auto_install:
 	dh_auto_install
+	# The certificate helper (vendored, no public source), decompressed to the
+	# path tdcn-config.toml's ssl_handler default expects.
 	install -d debian/$(PACKAGE)/usr/bin
-	gunzip -c vendor/bin/tdcn.gz > debian/$(PACKAGE)/usr/bin/tdcn
 	gunzip -c vendor/bin/tdcn-ssl.gz > debian/$(PACKAGE)/usr/bin/tdcn-ssl
-	chmod 0755 debian/$(PACKAGE)/usr/bin/tdcn \
-		debian/$(PACKAGE)/usr/bin/tdcn-ssl
-	# Config and systemd user unit.
+	chmod 0755 debian/$(PACKAGE)/usr/bin/tdcn-ssl
+	# The parent-name guard wrapper, installed with basename `tdcn` so tdcn-ssl
+	# accepts it as its parent. fetch-tls-pem invokes it.
+	install -D -m 0755 tdcn-ssl-guard debian/$(PACKAGE)/$(LIBDIR)/tdcn
+	install -D -m 0755 debian/fetch-tls-pem debian/$(PACKAGE)/$(LIBDIR)/fetch-tls-pem
+	# The open player (pure Python), run via PYTHONPATH from the libdir.
+	install -d debian/$(PACKAGE)/$(LIBDIR)/tcplayer
+	install -m 0644 player/tcplayer/*.py debian/$(PACKAGE)/$(LIBDIR)/tcplayer/
+	# Config (documents the cert paths fetch-tls-pem uses) and the systemd user unit.
 	install -D -m 0644 debian/tdcn-config.toml \
 		debian/$(PACKAGE)/etc/tdcn/config.toml
 	install -D -m 0644 debian/tdcn.service \
 		debian/$(PACKAGE)/usr/lib/systemd/user/tdcn.service
-	# mDNS workaround: preload shim for tdcn, plus the avahi publisher and
-	# its user unit (pulled in by tdcn.service, never enabled on its own).
-	install -D -m 0644 block-mdns.so debian/$(PACKAGE)/$(LIBDIR)/block-mdns.so
-	install -D -m 0755 debian/tdcn-advertise debian/$(PACKAGE)/$(LIBDIR)/tdcn-advertise
-	install -D -m 0644 debian/tdcn-mdns.service \
-		debian/$(PACKAGE)/usr/lib/systemd/user/tdcn-mdns.service
 	# The vendored proprietary binary/certificate: input to tdcn-ssl,
 	# decompressed to the plain-file paths it expects.
 	install -d debian/$(PACKAGE)/usr/share/hifiberry-tidal-connect/vendor
@@ -50,17 +55,14 @@ override_dh_auto_install:
 		> debian/$(PACKAGE)/usr/share/hifiberry-tidal-connect/vendor/certificate.dat
 
 override_dh_strip:
-	# The /usr/bin binaries are already stripped release builds; nothing
-	# further to strip there, and no dbgsym package on an embedded target.
-	# usr/share/hifiberry-tidal-connect/vendor/tidal_connect_application
-	# must NOT be stripped: tdcn-ssl's key recovery reads specific symbols
-	# out of that binary and fails without them ("stripped binary?").
+	# usr/share/hifiberry-tidal-connect/vendor/tidal_connect_application must
+	# NOT be stripped: tdcn-ssl's key recovery reads specific symbols out of
+	# that binary and fails without them ("stripped binary?").
 	dh_strip --no-automatic-dbgsym -X usr/share/hifiberry-tidal-connect
 
 override_dh_shlibdeps:
-	# usr/share/hifiberry-tidal-connect/vendor/tidal_connect_application is a
-	# vendored 32-bit ARM binary — data input to tdcn-ssl, never executed on
-	# this host — so it must not be scanned for shared-library dependencies
-	# (its armhf libs don't exist here). Only /usr/bin/{tdcn,tdcn-ssl} need
-	# real shlibs tracking.
+	# The vendored tidal_connect_application is a 32-bit ARM binary (data input
+	# to tdcn-ssl, never executed here), so it must not be scanned for shared
+	# libraries - its armhf libs don't exist on this host. Only /usr/bin/tdcn-ssl
+	# and the guard wrapper need real shlibs tracking.
 	dh_shlibdeps -X usr/share/hifiberry-tidal-connect

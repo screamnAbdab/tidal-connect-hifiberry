@@ -12,19 +12,24 @@ Homepage: https://github.com/screamnAbdab/tidal-connect-hifiberry
 
 Package: hifiberry-tidal-connect
 Architecture: arm64
-# avahi-utils + python3: tdcn-advertise publishes the complete mDNS record
-# with avahi-publish-service (workaround for tdcn's incomplete advert);
+# python3-websockets + mpv: the open player (tcplayer) speaks the Tidal Connect
+# WebSocket protocol and plays through mpv. avahi-utils provides
+# avahi-publish-service, which the player uses to advertise the device;
 # avahi-daemon does the actual publishing.
-Depends: ${shlibs:Depends}, ${misc:Depends}, avahi-daemon, avahi-utils, python3 (>= 3.11)
+Depends: ${shlibs:Depends}, ${misc:Depends},
+         avahi-daemon, avahi-utils,
+         python3 (>= 3.11), python3-websockets, mpv
 Recommends: hifiberry-audiocontrol (>= 0.6.18)
 Description: Tidal Connect endpoint for HiFiBerry
  Turn a HiFiBerry into a Tidal Connect receiver: stream from the Tidal app on
  your phone directly to the attached HiFiBerry DAC.
  .
- Ships two vendored binaries — tdcn (handles the Tidal Connect protocol) and
- tdcn-ssl (handles SSL certificate setup for this device, run by tdcn itself
- at every startup) — plus the HiFiBerry OS integration: Web UI and
- audiocontrol player registration, configserver permissions, and the tdcn
+ Uses an open-source player (tcplayer) for the Tidal Connect protocol and mpv
+ for playback, replacing the closed tdcn daemon and fixing its bugs (skip not
+ working, queue edits ignored, IPv4-only, Android device-picker crash). It still
+ uses the vendored tdcn-ssl helper to recover this device's TLS certificate at
+ startup. Includes the HiFiBerry OS integration: Web UI and audiocontrol player
+ registration (now-playing and transport), configserver permissions, and the
  systemd user service.
 XB-Hifiberry-Extension: yes
 XB-Extension-Name: Tidal Connect

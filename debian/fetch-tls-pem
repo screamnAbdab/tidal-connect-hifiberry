@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# fetch-tls-pem — recover the Tidal Connect device key/cert at runtime and drop
+# them in tmpfs for tcplayer's run_server to use. Nothing is written to the SD
+# card. One-shot: runs the recovery, validates, writes key.pem/cert.pem, exits.
+#
+# The recovery is exactly what tdcn does at every startup: it runs the vendor
+# ssl-handler /usr/bin/tdcn-ssl, which rebuilds the key/cert from the proprietary
+# player binary + the CMS bundle and prints them to stdout. tdcn-ssl refuses to
+# run unless its parent process is named "tdcn", so we invoke it through the
+# `tdcn` wrapper compiled next to this script.
+#
+# Exit 0 on success; nonzero (with a message on stderr) on any failure.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WRAPPER="$HERE/tdcn"
+SSL_HANDLER="${TCPLAYER_SSL_HANDLER:-/usr/bin/tdcn-ssl}"
+VENDOR="${TCPLAYER_VENDOR_DIR:-/usr/share/hifiberry-tidal-connect/vendor}"
+BINARY="$VENDOR/tidal_connect_application"
+DAT="$VENDOR/certificate.dat"
+
+OUT_DIR="${TCPLAYER_TLS_DIR:-${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR not set}/tcplayer}"
+KEY="$OUT_DIR/key.pem"
+CERT="$OUT_DIR/cert.pem"
+
+die() { echo "fetch-tls-pem: $*" >&2; exit 1; }
+
+[[ -x "$WRAPPER" ]]      || die "wrapper not found/executable: $WRAPPER"
+[[ -x "$SSL_HANDLER" ]]  || die "ssl-handler not found: $SSL_HANDLER"
+[[ -r "$BINARY" ]]       || die "vendor binary not readable: $BINARY"
+[[ -r "$DAT" ]]          || die "vendor cert bundle not readable: $DAT"
+
+# Recover into a tmpfs-backed temp file, mode 600 from birth.
+umask 077
+mkdir -p "$OUT_DIR"
+tmp="$(mktemp "$OUT_DIR/.pem.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+
+if ! "$WRAPPER" "$SSL_HANDLER" "$BINARY" "$DAT" >"$tmp" 2>/dev/null; then
+    die "ssl-handler recovery failed"
+fi
+
+grep -q -- '-----BEGIN PRIVATE KEY-----' "$tmp" || die "no private key in recovery output"
+grep -q -- '-----BEGIN CERTIFICATE-----' "$tmp" || die "no certificate in recovery output"
+
+# Split the two PEM blocks out by marker (order-independent).
+awk '/-----BEGIN PRIVATE KEY-----/{k=1} k{print > kf} /-----END PRIVATE KEY-----/{k=0}' \
+    kf="$KEY" "$tmp"
+awk '/-----BEGIN CERTIFICATE-----/{c=1} c{print > cf} /-----END CERTIFICATE-----/{c=0}' \
+    cf="$CERT" "$tmp"
+
+# Validate what we extracted before handing it to the server.
+openssl pkey -in "$KEY" -noout -check   >/dev/null 2>&1 || die "recovered private key failed openssl check"
+openssl x509 -in "$CERT" -noout         >/dev/null 2>&1 || die "recovered certificate is not valid X.509"
+
+# Key and cert must belong together (modulus match).
+kmod="$(openssl pkey -in "$KEY" -pubout 2>/dev/null | openssl md5)"
+cmod="$(openssl x509 -in "$CERT" -pubkey -noout 2>/dev/null | openssl md5)"
+[[ "$kmod" == "$cmod" ]] || die "recovered key and certificate do not match"
+
+chmod 600 "$KEY" "$CERT"
+
+exp="$(openssl x509 -in "$CERT" -noout -enddate 2>/dev/null | cut -d= -f2)"
+echo "fetch-tls-pem: wrote $KEY and $CERT (cert valid until $exp)" >&2

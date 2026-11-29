@@ -1,23 +1,36 @@
 [Unit]
-Description=Tidal Connect device (tdcn, user service)
-# A user service runs in the per-user systemd manager (unprivileged, not
-# root), which cannot order against system units such as audiocontrol -
-# hence no After=/Wants= on system targets here.
-#
-# tdcn's built-in mDNS responder advertises an incomplete TXT record that
-# crashes the Android Tidal app (pulpier/tidal-connect-hifiberry#6).
-# block-mdns.so (LD_PRELOAD, below) stops tdcn from binding UDP 5353, and
-# tdcn-mdns.service publishes a complete record through avahi for as long as
-# tdcn runs. Drop both once tdcn's own advertisement is fixed.
-Wants=tdcn-mdns.service
+Description=Tidal Connect device for HiFiBerry (tcplayer)
+# Unit name kept as tdcn.service for continuity with the maintainer scripts and
+# the Web UI / config-server registration, but this now runs the open player
+# (tcplayer), not the closed tdcn daemon. A user service runs in the per-user
+# systemd manager (unprivileged), which cannot order against system units such
+# as audiocontrol - hence no After=/Wants= on system targets here.
 
 [Service]
 Type=simple
-Environment=LD_PRELOAD=/usr/lib/hifiberry-tidal-connect/block-mdns.so
-ExecStart=/usr/bin/tdcn --config /etc/tdcn/config.toml
+
+# Recover this device's TLS key/certificate at startup, the same way tdcn did:
+# run the vendored ssl-handler (through the parent-name guard wrapper) and write
+# key.pem/cert.pem to tmpfs under $XDG_RUNTIME_DIR/tcplayer. Nothing is written
+# to the SD card; the files are recreated each start and gone on reboot.
+ExecStartPre=/usr/lib/hifiberry-tidal-connect/fetch-tls-pem
+
+# The player: Tidal Connect protocol + mpv playback + mDNS + audiocontrol bridge.
+# Installed under the package libdir and run via PYTHONPATH (not pip-installed).
+# %t is the user runtime dir (/run/user/<uid>). Model/id/name default to the
+# same values tdcn used (ZenStream / /etc/uuid / hostname). Audio goes to the
+# ALSA default, which on HiFiBerry OS is the DAC.
+Environment=PYTHONPATH=/usr/lib/hifiberry-tidal-connect
+ExecStart=/usr/bin/python3 -m tcplayer.run_server \
+    --cert %t/tcplayer/cert.pem \
+    --key %t/tcplayer/key.pem \
+    --audio-device default
+
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=yes
+# The ssl-handler uses its own /tmp/keyextract-validate-<pid> scratch dir and
+# mpv's IPC socket lives in /tmp; isolate both from the real /tmp.
 PrivateTmp=yes
 
 [Install]

@@ -1,1 +1,15 @@
 .github-token
+
+# debhelper / dpkg-buildpackage build artifacts
+/debian/.debhelper/
+/debian/hifiberry-tidal-connect/
+/debian/files
+/debian/debhelper-build-stamp
+/debian/*.substvars
+/debian/*.debhelper
+/debian/*.debhelper.log
+/debian/hifiberry-tidal-connect.*.debhelper
+
+# compiled output (built by debian/rules)
+/tdcn-ssl-guard
+*.so

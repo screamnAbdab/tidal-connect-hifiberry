@@ -6,12 +6,25 @@ arm64) as the `hifiberry-tidal-connect` `.deb`.
 
 ## Current state
 
-- **2.0.8** ships the interim workaround for the Android Tidal app crash caused by
-  tdcn's incomplete mDNS advertisement (upstream issue
-  [#6](https://github.com/pulpier/tidal-connect-hifiberry/issues/6)):
-  `src/block-mdns.c` (LD_PRELOAD shim) + `debian/tdcn-advertise` +
-  `debian/tdcn-mdns.service`. **Read `docs/mdns-crash-investigation.md` first** for
-  root cause, evidence and options. Remove the workaround once upstream fixes tdcn.
+- **3.0.0 replaces the closed tdcn daemon with the open player (`tcplayer`)**,
+  vendored under `player/` from
+  [screamnAbdab/tidal-connect-player](https://github.com/screamnAbdab/tidal-connect-player)
+  (pinned commit in `player/VENDORED_COMMIT`; re-vendor by copying its
+  `src/tcplayer`). The player fixes tdcn's bugs (skip, queue edits, shuffle/repeat,
+  IPv4-only) and does its own correct mDNS, so the 2.0.8 crash workaround
+  (block-mdns shim, tdcn-advertise, tdcn-mdns.service) and the tdcn daemon binary
+  are **gone**. The `tdcn.service` unit name is kept (maintainer scripts + Web UI /
+  config-server registration key off it) but it now runs
+  `python3 -m tcplayer.run_server`. Verified live on hifimbr: install → phone
+  discovers, plays, skips; Web UI now-playing works. See `debian/changelog` 3.0.0.
+- **TLS**: still via the vendored `tdcn-ssl`. `debian/fetch-tls-pem` runs it at
+  startup (through `src/tdcn-ssl-guard.c`, compiled and installed as the libdir file
+  `tdcn` so tdcn-ssl's parent-name guard passes) and writes key/cert to tmpfs. The
+  proprietary blob + `certificate.dat` are still shipped as its input.
+- **audiocontrol bridge** lives in the player (`tcplayer/audiocontrol.py`): pushes
+  now-playing to `POST /api/player/tidalconnect/update` and listens on
+  `127.0.0.1:8090` for Web UI transport commands. seek/shuffle/loop commands are
+  accepted but not yet acted on.
 - README's "Fixes in this fork" table lists every fork-only change. Keep it current.
 - Known HiFiBerry configurator bug (not ours): once installed, the Web UI never offers
   updates for GitHub-sourced extensions (apt entry from dpkg status wins the catalog
@@ -19,21 +32,24 @@ arm64) as the `hifiberry-tidal-connect` `.deb`.
 
 ## What's in this repo (and what isn't)
 
-- `vendor/bin/tdcn.gz`: the Tidal Connect daemon. **Proprietary, pre-built,
-  stripped arm64 Rust binary. No source exists here or anywhere public.** Do not
-  modify it or try to binary-patch it (license + impractical). The real bug lives in
-  upstream's private `crates/tdcn/src/discovery.rs`.
-- `vendor/bin/tdcn-ssl.gz`: certificate helper run by tdcn at startup (MIT, no
-  source published).
+- `player/tcplayer/`: the open player, **vendored** (copied) from the
+  tidal-connect-player repo; `player/VENDORED_COMMIT` pins the source commit. Pure
+  Python (stdlib + `python3-websockets`); plays through `mpv`. This is what runs.
+- `vendor/bin/tdcn-ssl.gz`: certificate helper (MIT, no source published), run at
+  startup by `debian/fetch-tls-pem` to recover the device key/cert.
 - `vendor/tidal_connect_application.gz`, `vendor/certificate.dat.gz`: iFi's
   proprietary binary + ZenStream cert bundle, consumed only by tdcn-ssl. Must
-  **not** be stripped (see `override_dh_strip` in `debian/rules`).
-- `src/block-mdns.c`: the only compiled code (mDNS workaround shim), built by `debian/rules`.
-- `debian/`: all the actual packaging. `debian/rules` gunzips the vendored binaries, builds the shim, and installs.
-  `debian/tdcn-config.toml` → `/etc/tdcn/config.toml` (conffile, documents every
-  key tdcn accepts). `debian/tdcn.service` → systemd **user** unit
-  (`systemctl --user`). `debian/tdcn-mdns.service` + `debian/tdcn-advertise` publish the
-  mDNS record via avahi.
+  **not** be stripped (see `override_dh_strip` in `debian/rules`). The tdcn *daemon*
+  binary (`vendor/bin/tdcn.gz`) and the mDNS workaround (`src/block-mdns.c`,
+  `debian/tdcn-advertise`, `debian/tdcn-mdns.service`) were **removed** in 3.0.0.
+- `src/tdcn-ssl-guard.c`: the only compiled code — a tiny wrapper that satisfies
+  tdcn-ssl's parent-name guard; built by `debian/rules`, installed as the libdir
+  file `tdcn`.
+- `debian/`: the packaging. `debian/rules` compiles the guard, gunzips tdcn-ssl +
+  the blob, and installs the player. `debian/tdcn-config.toml` → `/etc/tdcn/config.toml`
+  (conffile; now mainly documents the `[cert]` paths fetch-tls-pem uses).
+  `debian/tdcn.service` → systemd **user** unit that runs the player.
+  `debian/fetch-tls-pem` → the startup TLS recovery.
 - `.github/workflows/release.yml`: builds the `.deb` on a native arm64 runner
   when a tag is pushed. The tag must equal the `debian/changelog` version.
 

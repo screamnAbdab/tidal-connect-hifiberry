@@ -1,3 +1,45 @@
+hifiberry-tidal-connect (3.0.0) stable; urgency=medium
+
+  * Replace the closed tdcn daemon with an open-source player (tcplayer,
+    vendored under player/). tdcn is a proprietary binary with no public source
+    and several unfixable bugs: controller "next"/"previous" moved its queue
+    cursor but never loaded the new track so the speaker kept playing the old
+    one; cloud-queue edits (refreshQueue) were ignored; shuffle/repeat were
+    greyed out; and it listened on IPv4 only. tcplayer is a clean-room
+    reimplementation of the device side of the protocol, observed from our own
+    account on our own hardware, that fixes all of these: navigation reloads and
+    plays the new track, loadCloudQueue/refreshQueue are acknowledged and the
+    window re-fetched, and the WebSocket server binds dual-stack. Playback is
+    through mpv; the protocol/engine is pure Python (stdlib + python3-websockets),
+    installed under /usr/lib/hifiberry-tidal-connect and run via the existing
+    tdcn.service user unit (the unit name is kept so the maintainer scripts, Web
+    UI and config-server registration all continue to work unchanged).
+
+  * Keep using the vendored tdcn-ssl helper for TLS. The player is otherwise
+    certificate-free: at startup fetch-tls-pem runs tdcn-ssl (through a tiny
+    parent-name guard wrapper installed as the libdir file `tdcn`, which satisfies
+    tdcn-ssl's check that its parent process is named tdcn) to recover this
+    device's key/certificate from the vendored proprietary blob + cert bundle,
+    exactly as tdcn did, and writes them to tmpfs under $XDG_RUNTIME_DIR. Nothing
+    is written to the SD card. The 32-bit proprietary blob and certificate.dat are
+    still shipped (input to tdcn-ssl) and still must not be stripped.
+
+  * Advertise over mDNS natively, dropping the 2.0.8 crash workaround. tcplayer
+    publishes the full _tidalconnect._tcp record (ve/fn/id/ca/mn) itself via
+    avahi-publish-service, so the incomplete advertisement that crashed the
+    Android app never exists. block-mdns.so (the LD_PRELOAD shim), tdcn-advertise
+    and tdcn-mdns.service are removed, along with the tdcn daemon binary.
+
+  * Integrate with audiocontrol so the Web UI's now-playing card and transport
+    buttons work. The player reports state/song/position/shuffle/loop to
+    audiocontrol (POST /api/player/tidalconnect/update) and listens on
+    127.0.0.1:8090 for its transport commands (play/pause/stop/next/previous),
+    matching the player registration this package already ships. seek/shuffle/loop
+    commands are accepted but not yet acted on. New runtime dependencies:
+    python3-websockets and mpv.
+
+ -- screamnAbdab <screamnAbdab@users.noreply.github.com>  Sat, 28 Nov 2026 18:56:42 -0500
+
 hifiberry-tidal-connect (2.0.8) stable; urgency=medium
 
   * Work around the Android Tidal app crashing as soon as its device picker
