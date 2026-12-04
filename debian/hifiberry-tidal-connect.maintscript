@@ -6,3 +6,8 @@
 # which is the whole point of the move.
 rm_conffile /etc/hifiberry/players.d/tidal.json 2.0.0
 rm_conffile /etc/hifiberry/players.d/icons/tidal.svg 2.0.0
+# /etc/tdcn/config.toml configured the tdcn daemon. 3.0.0 replaced tdcn with the
+# open player, which takes its settings as ExecStart= options and never reads
+# the file, so 3.0.1 stops shipping it. A copy the user edited is kept as
+# config.toml.dpkg-bak rather than deleted.
+rm_conffile /etc/tdcn/config.toml 3.0.1~

@@ -1,3 +1,28 @@
+hifiberry-tidal-connect (3.0.1) stable; urgency=medium
+
+  * Stop shipping /etc/tdcn/config.toml. It configured the closed tdcn daemon,
+    and since 3.0.0 nothing reads it: the open player takes its settings as
+    command-line options in tdcn.service, and fetch-tls-pem has the vendored
+    certificate paths built in. The file still listed friendly_name, the ALSA
+    device and the rest as editable, so a user changing them got no effect and
+    no error. The maintscript now removes it with rm_conffile on upgrade; a copy
+    the user had edited is kept as config.toml.dpkg-bak rather than lost, and
+    postinst then removes /etc/tdcn if it is left empty (dpkg tries to remove
+    the directory before rm_conffile has deleted the file, so it warns and
+    leaves it behind). To
+    change a setting, override ExecStart= with `systemctl --user edit tdcn`, as
+    the README's Configuration section now describes.
+
+  * Bring the documentation in line with 3.0.0. The README still described the
+    tdcn daemon, the avahi workaround and its units, and a config file the
+    player never reads; it now covers what the package actually installs, how
+    the player recovers its certificate, advertises and talks to audiocontrol,
+    how to configure it, and how to troubleshoot it. Stale comments mentioning
+    block-mdns.so and tdcn-mdns.service in the maintainer scripts and
+    vendor/README.md are corrected too.
+
+ -- screamnAbdab <screamnAbdab@users.noreply.github.com>  Fri, 04 Dec 2026 09:42:17 -0500
+
 hifiberry-tidal-connect (3.0.0) stable; urgency=medium
 
   * Replace the closed tdcn daemon with an open-source player (tcplayer,

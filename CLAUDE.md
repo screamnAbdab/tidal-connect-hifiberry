@@ -46,9 +46,10 @@ arm64) as the `hifiberry-tidal-connect` `.deb`.
   tdcn-ssl's parent-name guard; built by `debian/rules`, installed as the libdir
   file `tdcn`.
 - `debian/`: the packaging. `debian/rules` compiles the guard, gunzips tdcn-ssl +
-  the blob, and installs the player. `debian/tdcn-config.toml` → `/etc/tdcn/config.toml`
-  (conffile; now mainly documents the `[cert]` paths fetch-tls-pem uses).
-  `debian/tdcn.service` → systemd **user** unit that runs the player.
+  the blob, and installs the player. There is no config file: the player takes
+  ExecStart= options (users override with `systemctl --user edit tdcn`). The old
+  `/etc/tdcn/config.toml` conffile is removed by `rm_conffile` in the maintscript
+  (3.0.1). `debian/tdcn.service` → systemd **user** unit that runs the player.
   `debian/fetch-tls-pem` → the startup TLS recovery.
 - `.github/workflows/release.yml`: builds the `.deb` on a native arm64 runner
   when a tag is pushed. The tag must equal the `debian/changelog` version.
@@ -78,14 +79,15 @@ sudo apt install ../hifiberry-tidal-connect_<ver>_arm64.deb
 Test device: Raspberry Pi 5, hostname `hifimbr`, HiFiBerry OS NG. Useful checks:
 
 ```bash
-systemctl --user status tdcn tdcn-mdns
+systemctl --user status tdcn
 journalctl _SYSTEMD_USER_UNIT=tdcn.service -f        # as root
 avahi-browse -rpt _tidalconnect._tcp                  # what's advertised
-ss -ulpn | grep 5353                                  # who holds mDNS sockets
+ss -tlpn | grep -E ':2019|:8090'                      # player + audiocontrol command port
 ```
 
-`tdcn.service` has `PrivateTmp=yes`, so an `LD_PRELOAD` path under `/tmp` is silently
-ignored when testing with a drop-in. Put test builds under `$HOME` or `/usr/lib`.
+`tdcn.service` has `PrivateTmp=yes`, so anything a test drop-in points at under `/tmp`
+(e.g. a patched player on `PYTHONPATH`) is silently invisible to it. Put test builds
+under `$HOME` or `/usr/lib`.
 
 Final verification needs the **Android** Tidal app's device picker. The macOS app
 doesn't crash either way, so it's not a valid test.

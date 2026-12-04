@@ -33,8 +33,9 @@ hb_uid() {
 # away rather than lingering until the next reboot. prerm has already stopped
 # the service; this is cleanup only.
 #
-# Nothing else to remove for this package: tdcn never writes its recovered
-# key/certificate to disk, so there is no certificate store to clean up.
+# Nothing else to remove for this package: the recovered key/certificate live
+# only in tmpfs ($XDG_RUNTIME_DIR/tcplayer), so there is no certificate store to
+# clean up.
 case "$1" in
     remove|purge)
         if [ -d /run/systemd/system ]; then

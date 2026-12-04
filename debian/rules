@@ -30,7 +30,7 @@ override_dh_auto_clean:
 override_dh_auto_install:
 	dh_auto_install
 	# The certificate helper (vendored, no public source), decompressed to the
-	# path tdcn-config.toml's ssl_handler default expects.
+	# path fetch-tls-pem runs it from.
 	install -d debian/$(PACKAGE)/usr/bin
 	gunzip -c vendor/bin/tdcn-ssl.gz > debian/$(PACKAGE)/usr/bin/tdcn-ssl
 	chmod 0755 debian/$(PACKAGE)/usr/bin/tdcn-ssl
@@ -41,9 +41,8 @@ override_dh_auto_install:
 	# The open player (pure Python), run via PYTHONPATH from the libdir.
 	install -d debian/$(PACKAGE)/$(LIBDIR)/tcplayer
 	install -m 0644 player/tcplayer/*.py debian/$(PACKAGE)/$(LIBDIR)/tcplayer/
-	# Config (documents the cert paths fetch-tls-pem uses) and the systemd user unit.
-	install -D -m 0644 debian/tdcn-config.toml \
-		debian/$(PACKAGE)/etc/tdcn/config.toml
+	# The systemd user unit. The player is configured through its ExecStart=
+	# options (override with a drop-in), not a config file.
 	install -D -m 0644 debian/tdcn.service \
 		debian/$(PACKAGE)/usr/lib/systemd/user/tdcn.service
 	# The vendored proprietary binary/certificate: input to tdcn-ssl,

@@ -1,5 +1,5 @@
-# Proprietary binary/certificate, input to tdcn-ssl (see debian/tdcn-config.toml's
-# [cert] section). vendor/*.gz are decompressed to plain files by debian/rules
+# Proprietary binary/certificate, input to tdcn-ssl (run by fetch-tls-pem at
+# every start). vendor/*.gz are decompressed to plain files by debian/rules
 # (override_dh_auto_install); the .gz originals are not shipped.
 vendor/ids.txt usr/share/hifiberry-tidal-connect/
 vendor/licenses usr/share/hifiberry-tidal-connect/

@@ -4,14 +4,13 @@ Files this package needs but doesn't build itself.
 
 ## Binaries (`bin/`)
 
-- **`tdcn`** — the Tidal Connect device daemon. Handles the Tidal Connect protocol:
-  discovery, streaming, playback.
-- **`tdcn-ssl`** — handles SSL certificate setup for this device, based on the
-  original Tidal Connect binary and the supplied device certificate (see below).
-  `tdcn` runs this itself at every startup (see `debian/tdcn-config.toml`'s `[cert]`
-  section) — nothing else in this package invokes it.
+- **`tdcn-ssl`** — recovers this device's TLS key/certificate from the original
+  Tidal Connect binary and the supplied device certificate (see below).
+  `debian/fetch-tls-pem` runs it at every startup, through the `src/tdcn-ssl-guard.c`
+  wrapper. The `tdcn` daemon that used to live here was replaced by the open
+  player (`player/tcplayer`) in 3.0.0.
 
-Pre-built arm64 binaries, gzipped. `debian/rules` decompresses and installs them.
+Pre-built arm64 binary, gzipped. `debian/rules` decompresses and installs it.
 
 ## Proprietary binary + certificate
 

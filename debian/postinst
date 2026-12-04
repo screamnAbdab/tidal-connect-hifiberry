@@ -27,9 +27,9 @@ hb_uid() {
 }
 
 
-# Nothing to provision: tdcn recovers this device's key/certificate itself
-# at every startup, and defaults its friendly_name to the hostname on its
-# own when /etc/tdcn/config.toml doesn't set one.
+# Nothing to provision: the unit's fetch-tls-pem recovers this device's
+# key/certificate into tmpfs at every startup, and the player defaults its
+# friendly name to the hostname.
 
 case "$1" in
     configure)
@@ -57,9 +57,8 @@ case "$1" in
         # Only (re)start it if it is enabled: a user who switched the player off
         # must not have it switched back on by an upgrade. restart, not start:
         # an older prerm could miss the user (empty /etc/hifiberry.user) and
-        # leave the previous tdcn running, and a plain start would keep that
-        # stale process -- without the block-mdns.so preload -- alive.
-        # Starting tdcn also pulls in tdcn-mdns.service (Wants=). Reached the same
+        # leave the previous player running, and a plain start would keep that
+        # stale process -- the old version's code -- alive. Reached the same
         # way as in prerm (hb_uid) -- the audio user's own manager via
         # systemd-run -- and best effort throughout.
         if [ -d /run/systemd/system ]; then
@@ -77,5 +76,14 @@ case "$1" in
 esac
 
 #DEBHELPER#
+
+# rm_conffile (in the debhelper snippet above) deletes /etc/tdcn/config.toml only here in
+# postinst, after dpkg has already tried and failed to remove /etc/tdcn ("unable
+# to delete old directory ... not empty"), so the now-empty directory would be
+# left behind, owned by no package. Remove it if empty; if the user had edited
+# the file, config.toml.dpkg-bak is in there and it stays.
+if [ "$1" = configure ]; then
+    rmdir --ignore-fail-on-non-empty /etc/tdcn 2>/dev/null || true
+fi
 
 exit 0
