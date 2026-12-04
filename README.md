@@ -51,7 +51,7 @@ Download the `.deb` from the [latest release](https://github.com/screamnAbdab/ti
 and install it with apt, which pulls in the dependencies:
 
 ```bash
-v=3.0.0   # the version you want
+v=3.0.1   # the version you want
 curl -LO https://github.com/screamnAbdab/tidal-connect-hifiberry/releases/download/v$v/hifiberry-tidal-connect_${v}_arm64.deb
 sha256sum hifiberry-tidal-connect_${v}_arm64.deb   # compare with "sha256" in the release's extension.json
 sudo apt install ./hifiberry-tidal-connect_${v}_arm64.deb
