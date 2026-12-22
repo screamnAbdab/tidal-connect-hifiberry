@@ -76,6 +76,11 @@ class MpvBackend:
             f"--input-ipc-server={self.socket_path}",
             # Don't let one unreachable URL kill the player.
             "--keep-open=no",
+            # DASH tracks are a local .mpd file, so mpv's cache=auto thinks they
+            # aren't network streams and reads only ~1s ahead: a short network
+            # stall then drops the audio. Force the cache on to read well ahead
+            # (bounded by mpv's default demuxer-max-bytes, 150 MiB).
+            "--cache=yes",
             # Tidal HI_RES/LOSSLESS streams are DASH: a local .mpd whose segments
             # are fetched over https. ffmpeg restricts nested protocols for local
             # files to file,crypto,data, so allow the ones DASH needs.

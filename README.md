@@ -51,7 +51,7 @@ Download the `.deb` from the [latest release](https://github.com/screamnAbdab/ti
 and install it with apt, which pulls in the dependencies:
 
 ```bash
-v=3.0.1   # the version you want
+v=3.0.2   # the version you want
 curl -LO https://github.com/screamnAbdab/tidal-connect-hifiberry/releases/download/v$v/hifiberry-tidal-connect_${v}_arm64.deb
 sha256sum hifiberry-tidal-connect_${v}_arm64.deb   # compare with "sha256" in the release's extension.json
 sudo apt install ./hifiberry-tidal-connect_${v}_arm64.deb
@@ -75,6 +75,7 @@ Until HiFiBerry fixes that, update one of two ways:
 
 | Version | Problem | Fix |
 |---|---|---|
+| 3.0.2 | **Brief audio dropouts when the network stalls.** Lossless tracks reach `mpv` as a local `.mpd` file listing remote segments, so `mpv` treated them as local files and read only about 1 second ahead. | `mpv` runs with `--cache=yes` and reads ahead up to its 150 MiB limit, usually the rest of the track. A stall in the first seconds of a track can still cause a gap. |
 | 3.0.0 | **`tdcn` is a closed binary with unfixable bugs** — `next`/`previous` don't skip (the speaker keeps the old track), queue edits are ignored, shuffle/repeat are greyed out, it's IPv4-only, and its mDNS advert crashes the Android app (hence the 2.0.8 workaround). None can be fixed in a binary with no source. | **Replace the daemon with an open player** ([`tcplayer`](https://github.com/screamnAbdab/tidal-connect-player), vendored under `player/`): a clean-room reimplementation of the device protocol that fixes all of the above, plays through `mpv`, does its own correct mDNS (so the 2.0.8 workaround and the `tdcn` daemon are dropped), and bridges to audiocontrol for Web UI now-playing + transport. TLS still uses the vendored `tdcn-ssl` at startup. New deps: `python3-websockets`, `mpv`. |
 | 2.0.6 | **Extension never appeared in the Web UI.** The configurator only lists a GitHub source whose *latest* release has an `extension.json` catalog card next to the `.deb`. Upstream releases since 2.0.4 ship only the `.deb`, so the source was silently skipped (`release has no extension.json asset`). | The release workflow generates `extension.json` from the built package (name, version, category, reboot hint, sha256, icon) and attaches it to every release. |
 | 2.0.7 | Player card and package metadata named upstream as maintainer. | `players.d/tidal.json`, `Maintainer`, `Homepage` and the copyright `Source` point at this fork. Pulpier stays credited as the original author. |

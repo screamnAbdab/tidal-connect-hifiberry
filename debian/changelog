@@ -1,3 +1,20 @@
+hifiberry-tidal-connect (3.0.2) stable; urgency=medium
+
+  * Fix brief audio dropouts on a momentarily slow network. Tidal's lossless
+    streams are handed to mpv as a small local .mpd file that lists the remote
+    audio segments. mpv decides whether to use its network cache by looking at
+    the file it opened, took this one for local, and so read only about one
+    second ahead: any stall longer than that emptied the buffer and the audio
+    stopped. The player now starts mpv with --cache=yes, so it reads ahead up
+    to mpv's 150 MiB limit, which is usually the whole rest of the track. On a
+    Pi 5 over Wi-Fi the buffer used to fall as low as 0.09 s mid-song; with
+    this change the track is fully buffered about 30 s in, and a simulated 6 s
+    stall mid-track is no longer audible. A stall in the first seconds of a
+    track, before the buffer has filled, can still cause a gap. mpv uses more
+    memory as a result (about 145 MB resident in the same test).
+
+ -- screamnAbdab <screamnAbdab@users.noreply.github.com>  Tue, 22 Dec 2026 14:40:00 -0500
+
 hifiberry-tidal-connect (3.0.1) stable; urgency=medium
 
   * Stop shipping /etc/tdcn/config.toml. It configured the closed tdcn daemon,
